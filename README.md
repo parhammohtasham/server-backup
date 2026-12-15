@@ -1,84 +1,84 @@
-# بکاپ کامل `/srv`
+# Full `/srv` Backup
 
-اسکریپت شل برای بکاپ‌گیری از کل دایرکتوری `/srv` روی سرور لینوکس، بدون نیاز به متوقف کردن سرویس‌ها. خروجی یک آرشیو فشردهٔ `.tar.gz` با برچسب زمانی است که در `/backup` ذخیره می‌شود.
+Bash script that backs up the entire `/srv` directory on a Linux server without stopping services. It produces a timestamped `.tar.gz` archive under `/backup`.
 
-فایل اصلی: `srv-backups.sh`
+Main file: `srv-backups.sh`
 
 ---
 
-## خلاصه عملکرد
+## Overview
 
-| مورد | مقدار |
+| Item | Value |
 |------|--------|
-| منبع بکاپ | `/srv` |
-| مقصد آرشیو | `/backup/srv_full_YYYY-MM-DD_HHMM.tar.gz` |
-| لاگ | `/srv/logs/backups/srv_backup_YYYY-MM-DD_HHMM.log` |
-| قفل همزمانی | `/var/run/srv-backup.lock` |
-| نگه‌داری بکاپ‌های قدیمی | ۱۴ روز (`RETENTION_DAYS`) |
-| حداقل فضای آزاد لازم | ۲۵ گیگابایت (`MIN_FREE_GB`) |
-| سطح دسترسی آرشیو | `600` (فقط root بخواند/بنویسد) |
+| Backup source | `/srv` |
+| Archive destination | `/backup/srv_full_YYYY-MM-DD_HHMM.tar.gz` |
+| Logs | `/srv/logs/backups/srv_backup_YYYY-MM-DD_HHMM.log` |
+| Concurrency lock | `/var/run/srv-backup.lock` |
+| Retention | 14 days (`RETENTION_DAYS`) |
+| Minimum free space | 25 GB (`MIN_FREE_GB`) |
+| Archive permissions | `600` (owner read/write only) |
 
-اسکریپت با اولویت پایین CPU/IO (`nice` و `ionice`) اجرا می‌شود تا فشار روی سرویس‌های در حال اجرا کم باشد. از `--one-file-system` استفاده می‌کند تا فقط همان mount مربوط به `/srv` بکاپ شود و از mountهای دیگر خارج نشود.
-
----
-
-## پیش‌نیازها
-
-- لینوکس با Bash
-- دسترسی **root** (اسکریپت بدون root اجرا نمی‌شود)
-- ابزارهای استاندارد: `tar`, `gzip`, `flock`, `nice`, `ionice`, `df`, `find`
-- وجود دایرکتوری `/srv`
-- فضای کافی روی پارتیشن مقصد بکاپ (`/backup`) — حداقل ۲۵ گیگابایت آزاد (قابل تنظیم)
+The script runs with low CPU/IO priority (`nice` and `ionice`) to reduce impact on live services. It uses `--one-file-system` so the backup stays on the `/srv` mount and does not follow other mounts.
 
 ---
 
-## نصب
+## Prerequisites
 
-### ۱. کپی اسکریپت روی سرور
+- Linux with Bash
+- **root** privileges (the script refuses to run otherwise)
+- Standard tools: `tar`, `gzip`, `flock`, `nice`, `ionice`, `df`, `find`
+- Directory `/srv` must exist
+- Enough free space on the backup destination (`/backup`) — at least 25 GB by default (configurable)
 
-مسیر پیشنهادی (هم‌خوان با کامنت داخل اسکریپت):
+---
+
+## Installation
+
+### 1. Copy the script onto the server
+
+Suggested path (matches the comment inside the script):
 
 ```bash
 sudo mkdir -p /srv/scripts
 sudo cp srv-backups.sh /srv/scripts/srv-backup.sh
 ```
 
-می‌توانید نام فایل را همان `srv-backups.sh` هم نگه دارید؛ مهم این است که مسیر در cron و دستورات با مسیر واقعی یکی باشد.
+You may keep the filename as `srv-backups.sh`; just make sure cron and your commands use the real path.
 
-### ۲. تنظیم مالکیت
+### 2. Set ownership
 
-اسکریپت باید متعلق به root باشد تا فقط مدیر سیستم بتواند آن را تغییر دهد:
+The script should be owned by root so only an administrator can modify it:
 
 ```bash
 sudo chown root:root /srv/scripts/srv-backup.sh
 ```
 
-### ۳. تنظیم `chmod` (مهم)
+### 3. Set `chmod` (important)
 
-#### خود اسکریپت
+#### The script itself
 
 ```bash
 sudo chmod 750 /srv/scripts/srv-backup.sh
 ```
 
-| رقم | معنی |
-|-----|------|
-| `7` (مالک = root) | خواندن + نوشتن + اجرا |
-| `5` (گروه) | خواندن + اجرا (بدون نوشتن) |
-| `0` (دیگران) | هیچ دسترسی‌ای ندارند |
+| Digit | Meaning |
+|-------|---------|
+| `7` (owner = root) | read + write + execute |
+| `5` (group) | read + execute (no write) |
+| `0` (others) | no access |
 
-چرا `750`؟
+Why `750`?
 
-- باید **قابل اجرا** باشد (`x`) تا با `sudo` یا cron اجرا شود.
-- نباید برای کاربران عادی قابل نوشتن باشد تا محتوای بکاپ/مسیرها دستکاری نشود.
-- `755` هم کار می‌کند، ولی همه می‌توانند اسکریپت را بخوانند؛ برای اسکریپت سیستمی، `750` امن‌تر است.
-- `700` فقط برای خود root قابل اجرا/خواندن است؛ اگر گروه ادمین جدا دارید و می‌خواهید اعضای گروه هم بتوانند ببینند/اجرا کنند، `750` مناسب‌تر است.
+- It must be **executable** (`x`) so it can run via `sudo` or cron.
+- It must not be writable by unprivileged users, so backup paths and logic cannot be tampered with.
+- `755` also works, but everyone can read the script; for a system script, `750` is safer.
+- `700` restricts read/execute to root only; use `750` if you want an admin group to read/run it without write access.
 
-**پیشنهاد نهایی برای اسکریپت: `750` و مالک `root:root`.**
+**Recommended for the script: `750` with owner `root:root`.**
 
-#### دایرکتوری مقصد بکاپ (`/backup`)
+#### Backup destination directory (`/backup`)
 
-آرشیوها داده‌های حساس سرویس‌ها را دارند؛ فقط root باید به آن‌ها دسترسی داشته باشد:
+Archives often contain sensitive application data; only root should access them:
 
 ```bash
 sudo mkdir -p /backup
@@ -86,9 +86,9 @@ sudo chown root:root /backup
 sudo chmod 700 /backup
 ```
 
-`700` یعنی فقط root می‌تواند داخل `/backup` را ببیند و فایل بسازد.
+`700` means only root can list or create files inside `/backup`.
 
-#### دایرکتوری لاگ
+#### Log directory
 
 ```bash
 sudo mkdir -p /srv/logs/backups
@@ -96,29 +96,29 @@ sudo chown root:root /srv/logs/backups
 sudo chmod 750 /srv/logs/backups
 ```
 
-اسکریپت خودش در صورت نبودن، این مسیر را می‌سازد؛ تنظیم دستی برای استقرار اول توصیه می‌شود.
+The script creates this path if missing; setting it manually on first deploy is still recommended.
 
-#### فایل‌های آرشیو تولیدشده
+#### Generated archive files
 
-اسکریپت بعد از اتمام موفق بکاپ، خودش روی آرشیو این را اعمال می‌کند:
+After a successful backup, the script applies:
 
 ```bash
 chmod 600 "$ARCHIVE_PATH"
 ```
 
-یعنی فقط مالک (root) می‌تواند فایل `.tar.gz` را بخواند یا بنویسد — گروه و بقیه هیچ دسترسی ندارند. این رفتار عمدی است و معمولاً نیازی به تغییر دستی ندارد.
+So only the owner (root) can read or write the `.tar.gz` file — group and others get no access. This is intentional and normally needs no manual change.
 
-#### خلاصه سطوح دسترسی پیشنهادی
+#### Permission summary
 
-| مسیر / شیء | مالک | chmod پیشنهادی | توضیح |
-|------------|------|----------------|--------|
-| `/srv/scripts/srv-backup.sh` | `root:root` | `750` | اجرا فقط برای root (و در صورت نیاز گروه) |
-| `/backup` | `root:root` | `700` | محافظت از آرشیوها |
-| `/srv/logs/backups` | `root:root` | `750` | لاگ‌های بکاپ |
-| `srv_full_*.tar.gz` | `root:root` | `600` | توسط خود اسکریپت تنظیم می‌شود |
-| `/var/run/srv-backup.lock` | root (در زمان اجرا) | معمولاً خودکار | قفل جلوگیری از اجرای همزمان |
+| Path / object | Owner | Recommended chmod | Notes |
+|---------------|-------|-------------------|--------|
+| `/srv/scripts/srv-backup.sh` | `root:root` | `750` | Executable for root (and group if needed) |
+| `/backup` | `root:root` | `700` | Protects archives |
+| `/srv/logs/backups` | `root:root` | `750` | Backup logs |
+| `srv_full_*.tar.gz` | `root:root` | `600` | Set automatically by the script |
+| `/var/run/srv-backup.lock` | root (at runtime) | usually automatic | Prevents concurrent runs |
 
-بررسی سریع:
+Quick check:
 
 ```bash
 ls -l /srv/scripts/srv-backup.sh
@@ -126,7 +126,7 @@ ls -ld /backup /srv/logs/backups
 ls -l /backup/srv_full_*.tar.gz
 ```
 
-خروجی مورد انتظار شبیه این است:
+Expected output looks like:
 
 ```text
 -rwxr-x--- 1 root root ... /srv/scripts/srv-backup.sh
@@ -137,21 +137,21 @@ drwxr-x--- 2 root root ... /srv/logs/backups
 
 ---
 
-## اجرا
+## Usage
 
-اجرای دستی:
+Manual run:
 
 ```bash
 sudo /srv/scripts/srv-backup.sh
 ```
 
-اگر بدون root اجرا شود، پیام زیر را می‌بینید و اسکریپت خارج می‌شود:
+If run without root, you get:
 
 ```text
 This script must be run as root.
 ```
 
-خروجی موفق در ترمینال و لاگ چیزی شبیه این است:
+On success, terminal and log output look similar to:
 
 ```text
 [2026-03-15 01:30:01] Free space on /backup: 120G
@@ -162,78 +162,78 @@ This script must be run as root.
 
 ---
 
-## زمان‌بندی با cron
+## Scheduling with cron
 
-برای بکاپ شبانه (مثلاً هر روز ساعت ۰۲:۰۰):
+For a nightly backup (e.g. 02:00 every day):
 
 ```bash
 sudo crontab -e
 ```
 
-خط نمونه:
+Example line:
 
 ```cron
 0 2 * * * /srv/scripts/srv-backup.sh >> /srv/logs/backups/cron.log 2>&1
 ```
 
-نکته‌ها:
+Notes:
 
-- cron مربوط به root باید استفاده شود (`sudo crontab -e`)، چون اسکریپت به root نیاز دارد.
-- مسیر اسکریپت را با مسیر واقعی نصب‌شده یکی کنید.
-- قفل `flock` جلوی اجرای همزمان دو بکاپ را می‌گیرد؛ اگر بکاپ قبلی هنوز تمام نشده باشد، اجرای جدید با خطا خارج می‌شود.
+- Use root’s crontab (`sudo crontab -e`) because the script requires root.
+- Keep the script path consistent with where you installed it.
+- The `flock` lock prevents overlapping runs; if a previous backup is still running, the new run exits with an error.
 
 ---
 
-## تنظیمات قابل تغییر
+## Configuration
 
-در ابتدای اسکریپت:
+Near the top of the script:
 
 ```bash
-BACKUP_DIR="/backup"           # محل ذخیره آرشیوها
-SOURCE_DIR="/srv"              # منبع بکاپ
-LOG_DIR="/srv/logs/backups"    # محل لاگ‌ها
+BACKUP_DIR="/backup"           # where archives are stored
+SOURCE_DIR="/srv"              # backup source
+LOG_DIR="/srv/logs/backups"    # log directory
 LOCK_FILE="/var/run/srv-backup.lock"
-RETENTION_DAYS=14              # حذف خودکار بکاپ‌های قدیمی‌تر از N روز
-MIN_FREE_GB=25                 # حداقل فضای آزاد لازم (گیگابایت)
+RETENTION_DAYS=14              # delete archives older than N days
+MIN_FREE_GB=25                 # minimum free space required (GB)
 ```
 
-قبل از تغییر `BACKUP_DIR`، مطمئن شوید پارتیشن مقصد ظرفیت کافی دارد و دسترسی‌های `chmod`/`chown` مطابق بخش بالا تنظیم شده‌اند.
+Before changing `BACKUP_DIR`, ensure the destination volume has enough capacity and that `chmod`/`chown` match the recommendations above.
 
 ---
 
-## جزئیات فنی بکاپ
+## How the backup works
 
-فرمان اصلی تقریباً این‌گونه است:
+Core behavior:
 
-- `nice -n 19` و `ionice -c 3`: کم‌ترین اولویت CPU و IO
-- `tar --create --gzip`: ساخت آرشیو gzip
-- `--one-file-system`: فقط همان filesystem مربوط به `/srv`
-- `--warning=no-file-changed`: تحمل تغییر فایل‌ها هنگام بکاپ زنده
-- `--ignore-failed-read`: رد شدن از فایل‌های غیرقابل‌خواندن به‌جای abort کامل
-- `--exclude='*.tmp'`: نادیده گرفتن فایل‌های موقت
-- نوشتن اول روی فایل موقت `.*.tmp` و سپس `mv` به نام نهایی (تا آرشیو نیمه‌کاره به‌عنوان بکاپ کامل دیده نشود)
+- `nice -n 19` and `ionice -c 3`: lowest practical CPU and IO priority
+- `tar --create --gzip`: create a gzip archive
+- `--one-file-system`: stay on the `/srv` filesystem only
+- `--warning=no-file-changed`: tolerate files changing during a live backup
+- `--ignore-failed-read`: skip unreadable files instead of aborting entirely
+- `--exclude='*.tmp'`: ignore temporary files
+- Write first to a temporary `.*.tmp` file, then `mv` to the final name (so a partial archive is not treated as a complete backup)
 
-کد خروج `tar`:
+`tar` exit codes:
 
-- `0`: موفقیت کامل
-- `1`: هشدار تغییر فایل‌ها هنگام بکاپ (در سرور زنده طبیعی است؛ اسکریپت ادامه می‌دهد و WARNING می‌نویسد)
-- `> 1`: خطا؛ فایل موقت پاک می‌شود و اسکریپت fail می‌شود
-
----
-
-## نگهداری (Retention)
-
-بعد از هر بکاپ موفق، فایل‌های `srv_full_*.tar.gz` که قدیمی‌تر از `RETENTION_DAYS` روز باشند از `/backup` حذف می‌شوند. پیش‌فرض ۱۴ روز است.
-
-برای تغییر مدت نگه‌داری، مقدار `RETENTION_DAYS` را در اسکریپت ویرایش کنید.
+- `0`: full success
+- `1`: file-change warnings during backup (normal on a live server; the script continues and logs a WARNING)
+- `> 1`: failure; the temp file is removed and the script exits with that code
 
 ---
 
-## بازیابی (Restore)
+## Retention
 
-**هشدار:** بازیابی روی `/srv` زنده می‌تواند سرویس‌ها را خراب کند. ترجیحاً روی مسیر موقت تست کنید یا در پنجره نگهداری انجام دهید.
+After each successful backup, `srv_full_*.tar.gz` files older than `RETENTION_DAYS` are deleted from `/backup`. Default is 14 days.
 
-استخراج در مسیر موقت برای بررسی:
+Change `RETENTION_DAYS` in the script to adjust how long archives are kept.
+
+---
+
+## Restore
+
+**Warning:** Restoring onto a live `/srv` can break running services. Prefer extracting to a temporary path for inspection, or restore during a maintenance window.
+
+Extract to a temporary path for inspection:
 
 ```bash
 sudo mkdir -p /tmp/srv-restore-test
@@ -241,38 +241,38 @@ sudo tar -xzf /backup/srv_full_YYYY-MM-DD_HHMM.tar.gz -C /tmp/srv-restore-test
 ls /tmp/srv-restore-test/srv
 ```
 
-بازیابی مستقیم روی ریشه (فقط وقتی مطمئن هستید):
+Restore directly to the root filesystem (only when you are sure):
 
 ```bash
 sudo tar -xzf /backup/srv_full_YYYY-MM-DD_HHMM.tar.gz -C /
 ```
 
-چون آرشیو با `-C / srv` ساخته شده، داخل آن مسیر نسبی `srv/...` است و با `-C /` دوباره زیر `/srv` قرار می‌گیرد.
+Because the archive is created with `-C / srv`, paths inside are relative as `srv/...`, so extracting with `-C /` restores under `/srv` again.
 
 ---
 
-## عیب‌یابی
+## Troubleshooting
 
-| مشکل | علت محتمل | کار پیشنهادی |
-|------|-----------|---------------|
-| `This script must be run as root.` | اجرا بدون sudo | با `sudo` یا cron مربوط به root اجرا کنید |
-| `Not enough free space` | فضای `/backup` کمتر از `MIN_FREE_GB` | فضا آزاد کنید یا `MIN_FREE_GB` را آگاهانه کم کنید |
-| `Another backup is already running.` | قفل فعال است | صبر کنید تا بکاپ قبلی تمام شود؛ اگر پروسه مرده است، قفل پس از اتمام/خروج معمولاً آزاد می‌شود |
-| `Permission denied` روی اسکریپت | `chmod` بدون بیت اجرا | `sudo chmod 750` روی فایل اسکریپت |
-| آرشیو برای کاربران دیگر قابل خواندن است | `chmod` اشتباه روی `/backup` یا آرشیو | `/backup` را `700` و آرشیوها را `600` کنید |
-| `tar failed` | خطاهای خواندن/دیسک | لاگ همان روز در `/srv/logs/backups` را بررسی کنید |
-
----
-
-## امنیت
-
-- آرشیو `/srv` معمولاً شامل تنظیمات، داده اپلیکیشن، کلیدها و محتویات حساس است؛ همیشه با `600` روی فایل و `700` روی `/backup` محافظت کنید.
-- اسکریپت را فقط با مالک root و بدون دسترسی نوشتن برای دیگران نگه دارید (`750` یا `700`).
-- بکاپ‌ها را در صورت امکان روی دیسک/پارتیشن جدا از دیسک اصلی سرویس نگه دارید و در صورت نیاز به محل آفلاین/ریموت کپی کنید.
-- این اسکریپت جایگزین استراتژی Disaster Recovery کامل نیست؛ فقط یک snapshot فشرده از `/srv` است.
+| Problem | Likely cause | What to do |
+|---------|--------------|------------|
+| `This script must be run as root.` | Not running as root | Run with `sudo` or from root’s cron |
+| `Not enough free space` | Free space on `/backup` below `MIN_FREE_GB` | Free disk space or lower `MIN_FREE_GB` deliberately |
+| `Another backup is already running.` | Lock is held | Wait for the previous run; a dead process normally releases the lock on exit |
+| `Permission denied` on the script | Missing execute bit | `sudo chmod 750` on the script |
+| Archives readable by other users | Wrong perms on `/backup` or archives | Set `/backup` to `700` and archives to `600` |
+| `tar failed` | Read/disk errors | Check that day’s log under `/srv/logs/backups` |
 
 ---
 
-## مجوز
+## Security
 
-جزئیات مجوز در فایل `LICENSE` موجود است.
+- `/srv` archives often include app data, configs, and secrets; keep files at `600` and `/backup` at `700`.
+- Keep the script owned by root and not writable by others (`750` or `700`).
+- Prefer storing backups on a separate disk/partition from the primary service disk, and copy off-site when possible.
+- This script is a compressed snapshot of `/srv`, not a full disaster-recovery plan by itself.
+
+---
+
+## License
+
+See `LICENSE` for license details.
